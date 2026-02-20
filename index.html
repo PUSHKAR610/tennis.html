@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ultimate Tennis Game – Power-Ups</title>
+<style>
+body{
+    margin:0;
+    background:#0b6623;
+    font-family:Arial;
+    overflow:hidden;
+}
+canvas{
+    display:block;
+    margin:auto;
+    background:#1e7a34;
+    border:5px solid white;
+}
+#ui{
+    position:absolute;
+    top:10px;
+    width:100%;
+    text-align:center;
+    color:white;
+}
+button, select{
+    padding:5px 10px;
+    font-size:14px;
+    margin:0 5px;
+}
+#winnerScreen{
+    position:absolute;
+    width:100%;
+    text-align:center;
+    top:40%;
+    display:none;
+    color:white;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+    <div id="score">0 : 0</div>
+    <select id="mode">
+        <option value="ai">Player vs AI</option>
+        <option value="2p">2 Player</option>
+    </select>
+    <select id="difficulty">
+        <option value="3">Easy</option>
+        <option value="5" selected>Medium</option>
+        <option value="8">Hard</option>
+    </select>
+    <button onclick="smash()">Smash 💥</button>
+</div>
+
+<div id="winnerScreen">
+    <h1 id="winnerText"></h1>
+    <button onclick="nextMatch()">Next Match</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let width = window.innerWidth*0.9;
+let height = window.innerHeight*0.8;
+canvas.width = width;
+canvas.height = height;
+
+// Game variables
+let p1Score=0, p2Score=0;
+let winningScore=5;
+let gameOver=false;
+const paddleWidth=12, paddleHeightDefault=100;
+let paddleHeight=paddleHeightDefault;
+const ballSize=12;
+let p1Y=height/2-paddleHeight/2;
+let p2Y=height/2-paddleHeight/2;
+let ballX=width/2, ballY=height/2;
+let ballSpeedX=6, ballSpeedY=4;
+let smashActive=false, smashTimer=0;
+let curveX=0, curveY=0;
+
+// Tournament
+let tournament=[["Player 1","AI"],["Player 2","AI"]];
+let currentMatch=0;
+
+// Power-ups
+let powerUp=null;
+const powerUpTypes=["speed","big","curve"];
+
+// Keys
+let keys={};
+
+// Load racket images
+let racket1=new Image();
+let racket2=new Image();
+racket1.src="https://i.imgur.com/9VwI0ZT.png"; 
+racket2.src="https://i.imgur.com/9VwI0ZT.png"; 
+
+document.addEventListener("keydown", e=>keys[e.key]=true);
+document.addEventListener("keyup", e=>keys[e.key]=false);
+
+window.addEventListener("resize", ()=>{
+    width = window.innerWidth*0.9;
+    height = window.innerHeight*0.8;
+    canvas.width = width;
+    canvas.height = height;
+});
+
+// Draw functions
+function drawRect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
+function drawBall(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+function resetBall(){ballX=width/2; ballY=height/2; ballSpeedX=-ballSpeedX; ballSpeedY=4; curveX=0; curveY=0;}
+
+function updateScore(){document.getElementById("score").innerText=p1Score+" : "+p2Score;}
+function checkWinner(){
+    if(p1Score>=winningScore) endGame(tournament[currentMatch][0]+" Wins!");
+    if(p2Score>=winningScore) endGame(tournament[currentMatch][1]+" Wins!");
+}
+
+function endGame(text){
+    gameOver=true;
+    document.getElementById("winnerText").innerText=text;
+    document.getElementById("winnerScreen").style.display="block";
+}
+
+function nextMatch(){
+    currentMatch++;
+    if(currentMatch>=tournament.length){alert("Tournament Finished!"); currentMatch=0;}
+    p1Score=0; p2Score=0; gameOver=false;
+    document.getElementById("winnerScreen").style.display="none";
+    updateScore();
+    resetBall();
+}
+
+// Smash shot
+function smash(){smashActive=true; smashTimer=10;}
+
+// Paddle movement
+function movePaddles(){
+    if(keys["w"]) p1Y-=6;
+    if(keys["s"]) p1Y+=6;
+    if(document.getElementById("mode").value==="2p"){
+        if(keys["ArrowUp"]) p2Y-=6;
+        if(keys["ArrowDown"]) p2Y+=6;
+    } else {
+        let aiSpeed=parseInt(document.getElementById("difficulty").value);
+        let predictedY=ballY + (ballSpeedY*( (width-paddleWidth-ballX)/ballSpeedX));
+        let center=p2Y+paddleHeight/2;
+        if(center<predictedY-30) p2Y+=aiSpeed;
+        else if(center>predictedY+30) p2Y-=aiSpeed;
+    }
+    p1Y=Math.max(0,Math.min(height-paddleHeight,p1Y));
+    p2Y=Math.max(0,Math.min(height-paddleHeight,p2Y));
+}
+
+// Ball movement with curve
+function moveBall(){
+    ballX+=ballSpeedX+curveX;
+    ballY+=ballSpeedY+curveY;
+    if(ballY<=0||ballY>=height) ballSpeedY=-ballSpeedY;
+
+    let multiplier=smashActive?1.8:1;
+
+    // Collision Player1
+    if(ballX<=paddleWidth){
+        if(ballY>p1Y && ballY<p1Y+paddleHeight){
+            ballSpeedX=-ballSpeedX*multiplier;
+            ballSpeedY+=(ballY-(p1Y+paddleHeight/2))/10;
+            if(curveY>0.5) curveY=0; // reset curve
+            smashActive=false;
+        } else {p2Score++; resetBall(); updateScore(); checkWinner();}
+    }
+
+    // Collision Player2
+    if(ballX>=width-paddleWidth){
+        if(ballY>p2Y && ballY<p2Y+paddleHeight){
+            ballSpeedX=-ballSpeedX*multiplier;
+            ballSpeedY+=(ballY-(p2Y+paddleHeight/2))/10;
+            if(curveY>0.5) curveY=0;
+            smashActive=false;
+        } else {p1Score++; resetBall(); updateScore(); checkWinner();}
+    }
+
+    if(smashTimer>0) smashTimer--; else smashActive=false;
+}
+
+// Spawn power-ups
+function spawnPowerUp(){
+    if(!powerUp && Math.random()<0.005){
+        powerUp={
+            x:50+Math.random()*(width-100),
+            y:50+Math.random()*(height-100),
+            type:powerUpTypes[Math.floor(Math.random()*powerUpTypes.length)]
+        };
+    }
+}
+
+// Handle power-up pickup
+function handlePowerUp(){
+    if(powerUp){
+        let color=powerUp.type==="speed"?"red":powerUp.type==="big"?"blue":"purple";
+        drawBall(powerUp.x,powerUp.y,8,color);
+        if(Math.abs(ballX-powerUp.x)<10 && Math.abs(ballY-powerUp.y)<10){
+            if(powerUp.type==="speed"){ballSpeedX*=1.5;ballSpeedY*=1.5;}
+            if(powerUp.type==="big"){paddleHeight=150; setTimeout(()=>paddleHeight=paddleHeightDefault,5000);}
+            if(powerUp.type==="curve"){curveY=(Math.random()<0.5?-1:1)*2;}
+            powerUp=null;
+        }
+    }
+}
+
+// Draw court
+function drawCourt(){
+    drawRect(0,0,width,height,"#1e7a34");
+    ctx.strokeStyle="white";
+    ctx.lineWidth=3;
+    ctx.strokeRect(50,20,width-100,height-40);
+    for(let i=0;i<height;i+=30) drawRect(width/2-2,i,4,20,"white");
+}
+
+// Draw rackets
+function drawPaddles(){
+    ctx.drawImage(racket1,0,p1Y,paddleWidth*3,paddleHeight);
+    ctx.drawImage(racket2,width-paddleWidth*3,p2Y,paddleWidth*3,paddleHeight);
+}
+
+// Main game loop
+function gameLoop(){
+    if(!gameOver){
+        movePaddles();
+        moveBall();
+        spawnPowerUp();
+    }
+    drawCourt();
+    drawPaddles();
+    drawBall(ballX,ballY,ballSize,"yellow");
+    handlePowerUp();
+    requestAnimationFrame(gameLoop);
+}
+
+updateScore();
+gameLoop();
+</script>
+
+</body>
+</html>
